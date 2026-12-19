@@ -1,0 +1,121 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  ADMIN
+}
+
+enum ApplicationStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum ApplicationWindow {
+  OPEN
+  CLOSED
+}
+
+model Admin {
+  id        Int       @id @default(autoincrement())
+  fullName  String
+  email     String    @unique
+  password  String
+  role      AdminRole @default(ADMIN)
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  auditLogs AuditLog[]
+}
+
+model Course {
+  id         Int         @id @default(autoincrement())
+  name       String      @unique
+  isActive   Boolean     @default(true)
+  createdAt  DateTime    @default(now())
+  candidates Candidate[]
+}
+
+model Candidate {
+  id           Int          @id @default(autoincrement())
+  fullName     String
+  // Stored NORMALISED (trimmed, upper-case, no spaces). The UNIQUE index is the
+  // database-level guarantee of "one application per student".
+  matricNumber String       @unique
+  courseId     Int
+  course       Course       @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  level        Int
+  phoneNumber  String
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  application  Application?
+
+  @@index([courseId])
+  @@index([level])
+}
+
+model Position {
+  id           Int           @id @default(autoincrement())
+  name         String        @unique
+  requiredLevel Int
+  minimumCGPA  Decimal       @db.Decimal(3, 2)
+  isActive     Boolean       @default(true)
+  sortOrder    Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  applications Application[]
+}
+
+model Application {
+  id               Int               @id @default(autoincrement())
+  referenceNumber  String            @unique
+  candidateId      Int               @unique
+  candidate        Candidate         @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  positionId       Int
+  position         Position          @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  cgpa             Decimal           @db.Decimal(3, 2)
+  reasonForApplying String           @db.Text
+  previousPosition String?
+  status           ApplicationStatus @default(PENDING)
+  submittedAt      DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([positionId])
+  @@index([status])
+  @@index([submittedAt])
+}
+
+model ElectionSetting {
+  id                Int               @id @default(1)
+  electionTitle     String
+  academicSession   String
+  openingDate       DateTime?
+  closingDate       DateTime?
+  applicationStatus ApplicationWindow @default(CLOSED)
+  universityName    String
+  associationName   String
+  contactEmail      String?
+  contactPhone      String?
+  referencePrefix   String            @default("NACOS-2027")
+  updatedAt         DateTime          @updatedAt
+}
+
+model AuditLog {
+  id          Int      @id @default(autoincrement())
+  adminId     Int?
+  admin       Admin?   @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  adminName   String
+  action      String
+  description String
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}
